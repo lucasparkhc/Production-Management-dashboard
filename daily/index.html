@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>생산일보</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 생산일보: 대시보드 · 일보 입력 · 기준정보 세 화면. LOT 관리 페이지와 같은 색 · 글꼴. */
+:root {
+  --bg: #f3f5f4; --surface: #ffffff; --line: #d5dbd8; --fg: #17211e; --muted: #5f6d68;
+  --accent: #0f6e5c; --accent-soft: #dcefe9; --slot: #f8faf9;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --warn: #b26a00; --warn-bg: rgba(178, 106, 0, 0.08); --bad: #c62828; --bad-bg: rgba(198, 40, 40, 0.07);
+  --font-ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101514; --surface: #171e1c; --line: #2b3633; --fg: #e6ecea; --muted: #94a39e;
+    --accent: #4fc2a8; --accent-soft: #1a332d; --slot: #131a18; --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --warn: #e0a040; --warn-bg: rgba(224, 160, 64, 0.1); --bad: #ef6b6b; --bad-bg: rgba(239, 107, 107, 0.1); color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+.brand { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-block: 16px 6px; }
+.brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.brand-side { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.stamp { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.sync { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.sync-state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
+.sync-state[data-s="ok"]::before { background: var(--s3); }
+.sync-state[data-s="err"]::before { background: var(--s2); }
+.sync-btn { font: inherit; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid transparent; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.sync-btn:hover { border-color: var(--accent); }
+nav.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+nav.tabs::-webkit-scrollbar { display: none; }
+.tab { appearance: none; border: 0; background: none; font: inherit; font-weight: 500; color: var(--muted); padding: 9px 12px 11px; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--fg); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+main { padding-block: 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+.status { font-family: var(--font-mono); font-size: 12px; color: var(--muted); min-height: 18px; }
+.status.err { color: var(--bad); }
+#view { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+.panel-top h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+.btn { appearance: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn.primary:hover { filter: brightness(1.08); color: var(--surface); }
+.btn.danger:hover { border-color: var(--bad); color: var(--bad); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fld { display: inline-flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.fld input, .fld select, select.sel, input.sel { font: inherit; font-size: 14px; color: var(--fg); background: var(--slot); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.fld input:focus-visible, .fld select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search { font: inherit; font-size: 13px; color: var(--fg); background: var(--slot); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; width: 220px; max-width: 100%; }
+
+/* 요약 카드 */
+.lead { margin: 0; font-size: 15px; }
+.lead b { font-variant-numeric: tabular-nums; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.kpi { background: var(--slot); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kpi .nm { font-size: 13px; font-weight: 600; color: var(--muted); }
+.kpi b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.kpi .meta { font-size: 12px; color: var(--muted); }
+.kpi.good b { color: var(--accent); }
+.kpi.warn b { color: var(--warn); }
+.kpi.bad b { color: var(--bad); }
+.kpi.zero b { color: var(--muted); opacity: 0.6; }
+
+/* 표 */
+.scroll { overflow: auto; max-height: 64vh; border: 1px solid var(--line); border-radius: 6px; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.t th { position: sticky; top: 0; z-index: 1; background: var(--accent-soft); color: var(--fg); font-weight: 600; text-align: right; padding: 7px 10px; border-bottom: 2px solid var(--accent); white-space: nowrap; }
+table.t td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.t th.l, table.t td.l { text-align: left; }
+table.t td.mono { font-family: var(--font-mono); font-size: 12px; }
+table.t td.z, table.t tr.none td { color: var(--muted); }
+table.t td.neg { color: var(--bad); font-weight: 700; }
+table.t td.b { font-weight: 700; }
+table.t td.wrap { white-space: normal; min-width: 180px; text-align: left; }
+table.t tr.tot td { background: var(--slot); font-weight: 700; }
+table.t tbody tr:last-child td { border-bottom: 0; }
+.bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.bar i { display: block; width: 90px; height: 8px; border-radius: 4px; background: var(--slot); border: 1px solid var(--line); overflow: hidden; }
+.bar i span { display: block; height: 100%; background: var(--accent); }
+.bar i span.w { background: var(--warn); }
+.bar i span.x { background: var(--bad); }
+.bar em { font-style: normal; min-width: 48px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--slot); color: var(--muted); white-space: nowrap; }
+.tag.ok { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.tag.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.tag.bad { color: var(--bad); border-color: var(--bad); background: var(--bad-bg); }
+.empty { padding: 18px; text-align: center; color: var(--muted); font-size: 13px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.two > * { min-width: 0; }
+
+/* 입력 */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { appearance: none; font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--slot); color: var(--muted); cursor: pointer; }
+.chip.done { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.chip[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); color: var(--fg); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sec-h { margin: 0; font-size: 15px; font-weight: 700; }
+table.f { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.f th { background: var(--accent-soft); font-weight: 600; font-size: 12px; padding: 6px 6px; border-bottom: 2px solid var(--accent); white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 1; }
+table.f td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+table.f td.c { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+table.f td.l { text-align: left; }
+table.f input, table.f select { font: inherit; font-size: 13px; color: var(--fg); background: var(--slot); border: 1px solid var(--line); border-radius: 4px; padding: 4px 5px; width: 100%; min-width: 54px; }
+table.f input[type="number"] { text-align: right; width: 72px; }
+table.f input.w-p { min-width: 128px; font-family: var(--font-mono); }
+table.f input.w-l { min-width: 108px; font-family: var(--font-mono); }
+table.f input.w-t { min-width: 160px; }
+table.f input[type="time"] { min-width: 96px; }
+table.f input:focus, table.f select:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+.del { appearance: none; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; padding: 2px 8px; }
+.del:hover { color: var(--bad); border-color: var(--bad); }
+textarea.memo { font: inherit; font-size: 14px; color: var(--fg); background: var(--slot); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; min-height: 90px; resize: vertical; }
+textarea.memo:focus { outline: none; border-color: var(--accent); }
+.savebar { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); }
+.savebar .sum { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.savebar .sum b { color: var(--fg); }
+.dirty { color: var(--warn); font-weight: 600; }
+.upd-note { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 50; background: var(--fg); color: var(--bg); font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 999px; }
+textarea.lines-in { font-family: var(--font-mono); font-size: 13px; color: var(--fg); background: var(--slot); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; min-height: 220px; }
+
+@media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .wrap { padding-inline: 12px; } .kpi b { font-size: 22px; } .search { width: 100%; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>생산일보</h1>
+      <div class="brand-side">
+        <span class="sync"><span class="sync-state" id="sync-state" role="status">내 브라우저에만 저장 중</span><button class="sync-btn" id="sync-btn" type="button">로그인</button></span>
+        <span class="stamp" id="stamp"></span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="화면">
+      <button class="tab" role="tab" type="button" data-view="dash">대시보드</button>
+      <button class="tab" role="tab" type="button" data-view="input">일보 입력</button>
+      <button class="tab" role="tab" type="button" data-view="master">기준정보</button>
+    </nav>
+  </div>
+</header>
+<div class="wrap">
+<main>
+  <div class="status" id="status" role="status"></div>
+  <div id="view"></div>
+</main>
+</div>
+<div class="upd-note" id="upd-note" hidden>새 버전으로 새로고침합니다…</div>
+<datalist id="dl-parts"></datalist>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+// ── 생산일보 ──
+// 반장이 라인 · 근무조별로 그날 일보(인원 · 품번별 생산 · 서브/부족선 · 비가동 · 특이사항)를 입력하면
+// 대시보드가 고른 기간을 누적 집계합니다(라인 · 품목 · 일자 · LOT별).
+// 저장: 원본 대시보드와 같은 Firestore 컬렉션(pml). 날짜마다 문서 하나 "pd-YYYY-MM-DD",
+//   그 안의 lines["라인|근무조"] = 일보 JSON 문자열. 라인마다 자기 칸만 고쳐 쓰므로 여러 반장이 동시에 저장해도 서로 덮어쓰지 않습니다.
+// 기준정보(라인 목록 · 품번 목록)는 문서 "pd-master" { v: JSON, t, by }.
+// 로그인 전이나 서버에 못 올린 일보는 이 브라우저(pd-pending)에 두었다가 로그인되면 올립니다.
+// CL4 포함(생산일보는 원본의 CL4 제외 규칙의 예외 · 사용자 확인 2026-12-03).
+var ROLES = ["조장", "트레이너", "서브", "컨베이어", "최종검사"];
+var WIP = ["절압물", "서브완료", "컨베이어", "조립", "회로검사 대기", "외관검사 대기"];
+var SHIFTS = ["주간", "오후", "야간"];
+var STOP_STATES = ["진행중", "완료", "보류"];
+var DEFAULT_MASTER = {"parts": [["91230-GG700", "FRONT", "FRONT 1", 100], ["91230-GG100", "FRONT", "FRONT 1", 100], ["91230-GG110", "FRONT", "FRONT 1", 100], ["91230-GG740", "FRONT", "FRONT 1", 100], ["91230-GG500", "FRONT", "FRONT 1", 100], ["91230-GG540", "FRONT", "FRONT 1", 100], ["91800-GG750", "ROOF", "ROOF 1", 100], ["91800-GG900", "ROOF", "ROOF 1", 100], ["91810-GG750", "ROOF", "ROOF 1", 100], ["91811-GG640", "ROOF", "ROOF 1", 100], ["91200-FC010", "FRONT", "", null], ["91200-FC020", "FRONT", "", null], ["91200-FC030", "FRONT", "", null], ["91400-FC010", "CONT", "", null], ["91650-FC080", "TGATE", "", null], ["91650-FC070", "TGATE", "", null], ["91650-FC010", "TGATE", "", null], ["91800-FC930", "ROOF", "", null], ["91801-FC060", "ROOF", "", null], ["91801-FC380", "ROOF", "", null], ["91802-FC110", "ROOF", "", null], ["91840-FC030", "FEM", "", null], ["91840-FC020", "FEM", "", null], ["91880-FC100", "RPAS", "", null], ["91880-FC050", "RPAS", "", null], ["91880-FC030", "RPAS", "", null], ["91880-FC010", "RPAS", "", null], ["91890-FC200", "FPAS", "", null], ["91890-FC090", "FPAS", "", null], ["91890-FC010", "FPAS", "", null], ["91663-FC010", "OPU AC", "", null], ["91671-FC010", "INVERTER", "", null], ["91673-FC010", "MOTOR AC", "", null], ["91674-FC010", "HSG AC", "", null]], "lines": ["FRONT 1", "FRONT 2", "FRONT 3", "FRONT 4", "CONT 1", "CONT 2", "CONT 3", "CONT 4", "ROOF 1", "ROOF 2", "TGATE 1", "TGATE 2", "FEM 1", "FEM 2", "FPAS 1", "FPAS 2", "RPAS 1", "RPAS 2", "BATT/ENG_GND 1", "BATT/ENG_GND 2", "INVERTER 1", "INVERTER 2", "OPU AC 1", "OPU AC 2", "MOTOR / HSG AC 1", "MOTOR / HSG AC 2"]};
+var IMPORT_1202 = {"FRONT 1": {"parts": [{"p": "91230-GG700", "lot": "5726A01002", "lq": 100, "wip": [null, 20, 16, 19, 12, 33], "plan": 100, "st": "", "en": "", "out": 0, "ci": 7, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG700", "lot": "5726A01003", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": 51, "ci": 19, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG700", "lot": "5726A02008", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": 0, "ci": 4, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG110", "lot": "5726A15001", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": 8, "ci": 15, "pk": null, "bad": null, "note": ""}], "subs": [{"sl": "", "model": "", "p": "91230-GG110", "lot": "5726A22001", "lq": 100, "plan": 100, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}]}, "FRONT 2": {"parts": [{"p": "91230-GG700", "lot": "5726921002", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": 7, "ci": 6, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG700", "lot": "5726A01002", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": 61, "ci": 24, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG700", "lot": "5726A01003", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": null, "ci": 2, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG700", "lot": "5726A02008", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": 7, "ci": 13, "pk": null, "bad": null, "note": ""}, {"p": "91230-GG700", "lot": "5726A07002", "lq": 100, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": null, "ci": 1, "pk": null, "bad": null, "note": ""}], "subs": [{"sl": "", "model": "", "p": "91230-GG110", "lot": "5726A22002", "lq": 100, "plan": 100, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}]}, "ROOF 1": {"parts": [{"p": "91800-GG900", "lot": "5726A08004", "lq": 200, "wip": [null, null, null, null, null, null], "plan": 200, "st": "", "en": "", "out": null, "ci": null, "pk": null, "bad": null, "note": ""}, {"p": "91800-GG900", "lot": "5726A14004", "lq": 200, "wip": [null, null, null, null, null, null], "plan": 200, "st": "", "en": "", "out": null, "ci": null, "pk": null, "bad": null, "note": ""}], "subs": [{"sl": "", "model": "", "p": "91800-GG900", "lot": "5726A15003", "lq": 200, "plan": 200, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}, {"sl": "", "model": "", "p": "91800-GG900", "lot": "5726A15004", "lq": 200, "plan": 200, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}]}, "ROOF 2": {"parts": [{"p": "91800-GG900", "lot": "5726A14003", "lq": 200, "wip": [null, null, null, null, null, null], "plan": 100, "st": "", "en": "", "out": null, "ci": null, "pk": null, "bad": null, "note": ""}], "subs": [{"sl": "", "model": "", "p": "91800-GG900", "lot": "5726A19003", "lq": 100, "plan": 100, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}, {"sl": "", "model": "", "p": "91800-GG640", "lot": "5726A19004", "lq": 100, "plan": 100, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}]}, "FRONT 3": {"parts": [], "subs": [{"sl": "", "model": "", "p": "91230-GG110", "lot": "5726A23001", "lq": 100, "plan": 100, "n": null, "x": null, "bad": null, "short": "", "circ": "", "sq": null, "sh": "", "act": "", "note": ""}]}};   // 2026-12-02 생산일보 엑셀(Reporte_Diario_Produccion_261202)에서 옮긴 품번별 · 서브 실적
+var K_PENDING = "pd-pending", K_MASTER_CACHE = "pd-master-cache", K_UI = "pd-ui";
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function fmt(n) { return n == null || isNaN(n) ? "–" : (Math.round(n * 10) / 10).toLocaleString("en-US"); }
+function pct(n) { return n == null || !isFinite(n) ? "–" : (Math.round(n * 1000) / 10).toFixed(1) + "%"; }
+function num(v) { if (v === "" || v == null) return null; var n = Number(v); return isFinite(n) ? n : null; }
+function S(a) { var s = 0; a.forEach(function (v) { if (v != null && isFinite(v)) s += Number(v); }); return s; }
+function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function today() { return ymd(new Date()); }
+function pd(s) { return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); }
+function addDays(s, n) { var d = pd(s); d.setDate(d.getDate() + n); return ymd(d); }
+function dates(from, to) { var out = []; for (var d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d); return out; }
+function md(s) { var d = pd(s); return (d.getMonth() + 1) + "/" + d.getDate() + "(" + "일월화수목금토"[d.getDay()] + ")"; }
+function getJSON(k, dflt) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? dflt : v; } catch (e) { return dflt; } }
+function setJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { say("브라우저에 저장하지 못했습니다(저장 공간 부족?)", true); return false; } }
+function say(t, err) { var el = document.getElementById("status"); el.textContent = t || ""; el.className = "status" + (err ? " err" : ""); }
+function mins(st, en) {
+  if (!st || !en) return null;
+  var a = st.split(":"), b = en.split(":"); if (a.length < 2 || b.length < 2) return null;
+  var m = (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1]); if (isNaN(m)) return null;
+  return ((m % 1440) + 1440) % 1440;
+}
+function base(p) { var m = String(p || "").trim().toUpperCase().match(/^([^-]+-[^-]+)/); return m ? m[1] : String(p || "").trim().toUpperCase(); }
+function product(line) { return String(line || "").replace(/\s*\d+$/, "").trim(); }
+
+// ── 상태 ──
+var master = getJSON(K_MASTER_CACHE, null) || DEFAULT_MASTER;
+var docs = {};                          // "pd-YYYY-MM-DD" → { "라인|근무조": 일보 }
+var pending = getJSON(K_PENDING, {});   // 아직 서버에 못 올린 일보 { docId: { key: 일보 | null(지움) } }
+var ui = Object.assign({ view: "dash", from: today(), to: today(), inDate: today(), inShift: "주간", inLine: "", lotQ: "" }, getJSON(K_UI, {}));
+var form = null, formKey = "", dirty = false;
+var net = { live: false, user: null, col: null };   // 공유 서버 연결 상태 (아래 공유 스크립트가 채움)
+
+function saveUi() { setJSON(K_UI, { view: ui.view, from: ui.from, to: ui.to, inShift: ui.inShift, inLine: ui.inLine }); }
+function docId(d) { return "pd-" + d; }
+function ekey(line, shift) { return line + "|" + shift; }
+function lines() { return (master.lines || []).slice(); }
+var partIx = {};
+function buildParts() {
+  partIx = {};
+  (master.parts || []).forEach(function (r) { var k = String(r[0]).trim().toUpperCase(); if (!partIx[k]) partIx[k] = { p: r[0], n: r[1], line: r[2], lq: r[3] }; });
+  var pl = getJSON("pl-master1", null);   // 원본 대시보드 기준정보(같은 브라우저에 있으면): 품번 → 품목
+  if (pl && pl.parts) pl.parts.forEach(function (r) { var k = String(r.p || "").trim().toUpperCase(); if (k && !partIx[k]) partIx[k] = { p: r.p, n: r.n, line: "", lq: null, from: "원본" }; });
+  var dl = document.getElementById("dl-parts");
+  dl.innerHTML = Object.keys(partIx).sort().map(function (k) { return '<option value="' + esc(partIx[k].p) + '">' + esc(partIx[k].n || "") + "</option>"; }).join("");
+}
+function partInfo(p) { var k = String(p || "").trim().toUpperCase(); return partIx[k] || partIx[base(k)] || null; }
+
+// 한 날짜의 일보들 (서버 + 아직 못 올린 것)
+function dayEntries(d) {
+  var id = docId(d), out = {}, src = docs[id] || {}, pen = pending[id] || {};
+  Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+  Object.keys(pen).forEach(function (k) { if (pen[k] === null) delete out[k]; else out[k] = pen[k]; });
+  return out;
+}
+function entriesIn(from, to) {
+  var all = [];
+  dates(from, to).forEach(function (d) { var e = dayEntries(d); Object.keys(e).forEach(function (k) { if (e[k]) all.push(e[k]); }); });
+  return all;
+}
+
+// ── 일보 하나의 합계 ──
+function stats(e) {
+  var parts = e.parts || [], subs = e.subs || [], stops = e.stops || [], per = e.per || {};
+  var pl = S(per.pl || []), as = S(per.as || []), ex = S(per.ex || []);
+  return {
+    plan: S(parts.map(function (r) { return r.plan; })), out: S(parts.map(function (r) { return r.out; })),
+    ci: S(parts.map(function (r) { return r.ci; })), pk: S(parts.map(function (r) { return r.pk; })),
+    bad: S(parts.map(function (r) { return r.bad; })) + S(subs.map(function (r) { return r.bad; })),
+    subPlan: S(subs.map(function (r) { return r.plan; })), subOut: S(subs.map(function (r) { return S([r.n, r.x]); })),
+    stop: S(stops.map(function (r) { return mins(r.st, r.en); })), shorts: subs.filter(function (r) { return r.short === "유"; }).length,
+    pl: pl, as: as, ex: ex, absent: Math.max(pl - as, 0), hn: num(per.hn), he: num(per.he), hasPer: pl > 0 || as > 0 || ex > 0
+  };
+}
+function addInto(t, s) { ["plan", "out", "ci", "pk", "bad", "subPlan", "subOut", "stop", "shorts", "pl", "as", "ex", "absent"].forEach(function (k) { t[k] = (t[k] || 0) + (s[k] || 0); }); t.n = (t.n || 0) + 1; return t; }
+function rateClass(r) { return r == null ? "" : r >= 0.95 ? "" : r >= 0.8 ? "w" : "x"; }
+function barCell(r) {
+  if (r == null || !isFinite(r)) return '<td class="z">–</td>';
+  var w = Math.max(0, Math.min(100, r * 100));
+  return '<td><span class="bar"><i><span class="' + rateClass(r) + '" style="width:' + w.toFixed(1) + '%"></span></i><em>' + pct(r) + "</em></span></td>";
+}
+
+// ── 화면 ──
+function render() {
+  document.querySelectorAll(".tab").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.view === ui.view ? "true" : "false"); });
+  var el = document.getElementById("view");
+  if (ui.view === "dash") el.innerHTML = renderDash();
+  else if (ui.view === "input") { el.innerHTML = renderInput(); calcForm(); }
+  else el.innerHTML = renderMaster();
+}
+
+// 대시보드
+function renderDash() {
+  var from = ui.from, to = ui.to, one = from === to, days = dates(from, to);
+  var all = entriesIn(from, to), T = {};
+  all.forEach(function (e) { addInto(T, stats(e)); });
+  var rate = T.plan ? T.out / T.plan : null, att = T.pl ? T.as / T.pl : null;
+  var lineSet = {}; all.forEach(function (e) { lineSet[e.line] = 1; });
+  var nLines = lines().length, inLines = Object.keys(lineSet).length;
+  var period = one ? md(from) : md(from) + " ~ " + md(to);
+  var h = '<section class="panel"><div class="panel-top"><div><h3>기간</h3><span class="sub">고른 기간의 일보를 모두 더해 보여줍니다 · 달성률 = 생산수량 ÷ 계획수량</span></div>' +
+    '<div class="tools">' + ["오늘", "어제", "이번 주", "이번 달"].map(function (q) { return '<button class="btn" type="button" data-q="' + q + '" aria-pressed="' + (quickOf(from, to) === q) + '">' + q + "</button>"; }).join("") +
+    '<label class="fld">부터<input type="date" id="d-from" value="' + from + '"></label><label class="fld">까지<input type="date" id="d-to" value="' + to + '"></label></div></div>';
+  if (!all.length) {
+    h += '<p class="lead">' + esc(period) + " 입력된 일보가 없습니다. <b>일보 입력</b> 탭에서 라인별로 입력하면 여기에 바로 모입니다.</p></section>";
+    return h + (net.live ? "" : '<p class="hint">로그인하지 않으면 이 브라우저에서 입력한 일보만 보입니다. 팀 전체 일보를 보려면 위의 로그인을 누르세요.</p>');
+  }
+  h += '<p class="lead">' + esc(period) + " 계획 <b>" + fmt(T.plan) + "</b> 중 <b>" + fmt(T.out) + "</b> 생산 · 달성률 <b>" + pct(rate) + "</b>" +
+    (one ? " · 입력 라인 <b>" + inLines + "</b> / " + nLines : " · 일보 <b>" + all.length + "</b>건 (" + days.length + "일)") + "</p></section>";
+  // 핵심 숫자
+  function kpi(nm, v, meta, cls) { return '<div class="kpi ' + (cls || "") + '"><span class="nm">' + nm + "</span><b>" + v + '</b><span class="meta">' + meta + "</span></div>"; }
+  h += '<section class="panel"><div class="kpis">' +
+    kpi("생산 실적", fmt(T.out), "계획 " + fmt(T.plan), T.out ? "" : "zero") +
+    kpi("달성률", pct(rate), "계획 대비", rate == null ? "zero" : rate >= 0.95 ? "good" : rate >= 0.8 ? "warn" : "bad") +
+    kpi("서브 실적", fmt(T.subOut), "계획 " + fmt(T.subPlan), T.subOut ? "" : "zero") +
+    kpi("회로검사", fmt(T.ci), "포장 " + fmt(T.pk), T.ci ? "" : "zero") +
+    kpi("불량", fmt(T.bad), "조립 + 서브", T.bad ? "bad" : "zero") +
+    kpi("비가동", fmt(T.stop) + "분", "부족선 " + fmt(T.shorts) + "건", T.stop ? "warn" : "zero") +
+    kpi("출근율", pct(att), T.pl ? "편성 " + fmt(T.pl) + " · 결근 " + fmt(T.absent) : "인원 미입력", att == null ? "zero" : att >= 0.95 ? "good" : "warn") +
+    kpi(one ? "입력 라인" : "일보", one ? inLines + " / " + nLines : String(all.length), one ? "미입력 " + (nLines - inLines) + "개" : days.length + "일 동안", "") +
+    "</div></section>";
+  // 라인별
+  var L = {}; all.forEach(function (e) { addInto(L[e.line] || (L[e.line] = {}), stats(e)); });
+  var order = lines(); Object.keys(L).forEach(function (l) { if (order.indexOf(l) < 0) order.push(l); });
+  var rows = order.map(function (l) { return { l: l, s: L[l] }; });
+  h += '<section class="panel"><div class="panel-top"><div><h3>라인별 실적</h3><span class="sub">달성률 95% 미만은 주황, 80% 미만은 빨강 · 입력 없는 라인은 아래 회색</span></div></div><div class="scroll"><table class="t"><thead><tr>' +
+    '<th class="l">라인</th><th>' + (one ? "근무조" : "일보") + "</th><th>계획</th><th>생산</th><th>달성률</th><th>서브 실적</th><th>회로검사</th><th>불량</th><th>비가동(분)</th><th>부족선</th><th>출근율</th></tr></thead><tbody>";
+  rows.filter(function (r) { return r.s; }).forEach(function (r) {
+    var s = r.s, rr = s.plan ? s.out / s.plan : null;
+    h += '<tr><td class="l b">' + esc(r.l) + "</td><td>" + s.n + "</td><td>" + fmt(s.plan) + '</td><td class="b">' + fmt(s.out) + "</td>" + barCell(rr) +
+      "<td>" + fmt(s.subOut) + "</td><td>" + fmt(s.ci) + '</td><td class="' + (s.bad ? "neg" : "z") + '">' + fmt(s.bad) + '</td><td class="' + (s.stop ? "" : "z") + '">' + fmt(s.stop) +
+      '</td><td class="' + (s.shorts ? "neg" : "z") + '">' + fmt(s.shorts) + "</td><td>" + (s.pl ? pct(s.as / s.pl) : '<span class="z">–</span>') + "</td></tr>";
+  });
+  rows.filter(function (r) { return !r.s; }).forEach(function (r) { h += '<tr class="none"><td class="l">' + esc(r.l) + '</td><td colspan="10" class="l">입력 없음</td></tr>'; });
+  h += '<tr class="tot"><td class="l">합계</td><td>' + T.n + "</td><td>" + fmt(T.plan) + "</td><td>" + fmt(T.out) + "</td>" + barCell(rate) + "<td>" + fmt(T.subOut) + "</td><td>" + fmt(T.ci) + "</td><td>" + fmt(T.bad) + "</td><td>" + fmt(T.stop) + "</td><td>" + fmt(T.shorts) + "</td><td>" + pct(att) + "</td></tr>";
+  h += "</tbody></table></div></section>";
+  // 품목별 + 일자별
+  var P = {}; all.forEach(function (e) { addInto(P[product(e.line)] || (P[product(e.line)] = {}), stats(e)); });
+  var ph = '<section class="panel"><div class="panel-top"><div><h3>품목별 실적</h3><span class="sub">라인 이름의 품목(FRONT 1 → FRONT)으로 묶음</span></div></div><div class="scroll"><table class="t"><thead><tr><th class="l">품목</th><th>계획</th><th>생산</th><th>달성률</th><th>불량</th></tr></thead><tbody>' +
+    Object.keys(P).map(function (k) { var s = P[k]; return '<tr><td class="l b">' + esc(k) + "</td><td>" + fmt(s.plan) + '</td><td class="b">' + fmt(s.out) + "</td>" + barCell(s.plan ? s.out / s.plan : null) + '<td class="' + (s.bad ? "neg" : "z") + '">' + fmt(s.bad) + "</td></tr>"; }).join("") + "</tbody></table></div></section>";
+  var dh = "";
+  if (!one) {
+    dh = '<section class="panel"><div class="panel-top"><div><h3>일자별 추이</h3><span class="sub">날짜마다 전 라인 합계</span></div></div><div class="scroll"><table class="t"><thead><tr><th class="l">일자</th><th>입력 라인</th><th>계획</th><th>생산</th><th>달성률</th><th>비가동(분)</th><th>출근율</th></tr></thead><tbody>' +
+      days.map(function (d) {
+        var es = dayEntries(d), D = {}, ls = {}; Object.keys(es).forEach(function (k) { addInto(D, stats(es[k])); ls[es[k].line] = 1; });
+        if (!D.n) return '<tr class="none"><td class="l">' + md(d) + '</td><td colspan="6" class="l">입력 없음</td></tr>';
+        return '<tr><td class="l b">' + md(d) + "</td><td>" + Object.keys(ls).length + "</td><td>" + fmt(D.plan) + '</td><td class="b">' + fmt(D.out) + "</td>" + barCell(D.plan ? D.out / D.plan : null) + "<td>" + fmt(D.stop) + "</td><td>" + (D.pl ? pct(D.as / D.pl) : "–") + "</td></tr>";
+      }).join("") + "</tbody></table></div></section>";
+  }
+  h += one ? ph : '<div class="two">' + ph + dh + "</div>";
+  // LOT 누적
+  var LOT = {};
+  dates(from, to).forEach(function (d) {
+    var es = dayEntries(d);
+    Object.keys(es).forEach(function (k) {
+      (es[k].parts || []).forEach(function (r) {
+        if (!r.lot && !r.p) return;
+        var key = (r.lot || "(LOT 없음)") + "|" + (r.p || "");
+        var x = LOT[key] || (LOT[key] = { lot: r.lot || "(LOT 없음)", p: r.p || "", lq: 0, out: 0, plan: 0, ci: 0, bad: 0, first: d, last: d, lines: {} });
+        x.lq = Math.max(x.lq, num(r.lq) || 0); x.out += num(r.out) || 0; x.plan += num(r.plan) || 0; x.ci += num(r.ci) || 0; x.bad += num(r.bad) || 0;
+        if (d < x.first) x.first = d; if (d > x.last) x.last = d; x.lines[es[k].line] = 1;
+      });
+    });
+  });
+  var q = (ui.lotQ || "").trim().toUpperCase();
+  var lots = Object.keys(LOT).map(function (k) { return LOT[k]; }).filter(function (x) { return !q || (x.lot + " " + x.p).toUpperCase().indexOf(q) >= 0; })
+    .sort(function (a, b) { var ra = a.lq ? a.out / a.lq : 0, rb = b.lq ? b.out / b.lq : 0; return ra - rb || (a.lot < b.lot ? -1 : 1); });
+  h += '<section class="panel"><div class="panel-top"><div><h3>LOT별 누적 생산</h3><span class="sub">고른 기간 동안 여러 날 · 여러 라인에서 나온 실적을 LOT마다 더함 · 진도율 = 누적 생산 ÷ 로트수량 · 낮은 순</span></div>' +
+    '<input class="search" id="lot-q" type="search" placeholder="LOT · 품번 찾기" value="' + esc(ui.lotQ || "") + '"></div>' +
+    (lots.length ? '<div class="scroll"><table class="t"><thead><tr><th class="l">LOT</th><th class="l">품번</th><th class="l">품명</th><th class="l">라인</th><th>로트수량</th><th>누적 생산</th><th>진도율</th><th>잔량</th><th>회로검사</th><th>불량</th><th class="l">기간</th></tr></thead><tbody>' +
+      lots.map(function (x) {
+        var r = x.lq ? x.out / x.lq : null, inf = partInfo(x.p);
+        return '<tr><td class="l mono">' + esc(x.lot) + '</td><td class="l mono">' + esc(x.p) + '</td><td class="l">' + esc(inf ? inf.n : "") + '</td><td class="l">' + esc(Object.keys(x.lines).join(", ")) + "</td><td>" + (x.lq ? fmt(x.lq) : "–") + '</td><td class="b">' + fmt(x.out) + "</td>" + barCell(r) +
+          "<td>" + (x.lq ? fmt(Math.max(x.lq - x.out, 0)) : "–") + "</td><td>" + fmt(x.ci) + '</td><td class="' + (x.bad ? "neg" : "z") + '">' + fmt(x.bad) + '</td><td class="l">' + (x.first === x.last ? md(x.first) : md(x.first) + " ~ " + md(x.last)) + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : '<div class="empty">' + (q ? "찾는 LOT가 없습니다" : "품번별 생산을 입력한 일보가 없습니다") + "</div>") + "</section>";
+  // 문제 · 특이사항
+  var stopsH = [], shortsH = [], memos = [];
+  all.forEach(function (e) {
+    (e.stops || []).forEach(function (r) { if (r.prob || r.st || r.cause) stopsH.push({ e: e, r: r }); });
+    (e.subs || []).forEach(function (r) { if (r.short === "유") shortsH.push({ e: e, r: r }); });
+    if (e.memo && e.memo.trim()) memos.push(e);
+  });
+  h += '<div class="two"><section class="panel"><div class="panel-top"><div><h3>비가동 · 문제</h3><span class="sub">' + stopsH.length + "건 · 비가동 " + fmt(T.stop) + "분</span></div></div>" +
+    (stopsH.length ? '<div class="scroll"><table class="t"><thead><tr><th class="l">일자</th><th class="l">라인</th><th>분</th><th class="l">문제</th><th class="l">원인</th><th class="l">조치</th><th class="l">귀책</th><th class="l">상태</th></tr></thead><tbody>' +
+      stopsH.map(function (x) { var r = x.r, m = mins(r.st, r.en); return '<tr><td class="l">' + md(x.e.d) + '</td><td class="l">' + esc(x.e.line) + "</td><td>" + (m == null ? "–" : fmt(m)) + '</td><td class="wrap">' + esc(r.prob) + '</td><td class="wrap">' + esc(r.cause) + '</td><td class="wrap">' + esc(r.act) + '</td><td class="l">' + esc(r.dept) + '</td><td class="l">' + (r.state ? '<span class="tag ' + (r.state === "완료" ? "ok" : r.state === "보류" ? "warn" : "") + '">' + esc(r.state) + "</span>" : "") + "</td></tr>"; }).join("") +
+      "</tbody></table></div>" : '<div class="empty">입력된 비가동이 없습니다</div>') + "</section>" +
+    '<section class="panel"><div class="panel-top"><div><h3>부족선</h3><span class="sub">서브 생산에서 부족선 "유"로 입력한 건 · ' + shortsH.length + "건</span></div></div>" +
+    (shortsH.length ? '<div class="scroll"><table class="t"><thead><tr><th class="l">일자</th><th class="l">라인</th><th class="l">품번</th><th class="l">LOT</th><th class="l">선번</th><th>수량</th><th class="l">발견</th><th class="l">조치</th></tr></thead><tbody>' +
+      shortsH.map(function (x) { var r = x.r; return '<tr><td class="l">' + md(x.e.d) + '</td><td class="l">' + esc(x.e.line) + '</td><td class="l mono">' + esc(r.p) + '</td><td class="l mono">' + esc(r.lot) + '</td><td class="l">' + esc(r.circ) + "</td><td>" + fmt(num(r.sq)) + '</td><td class="l">' + esc(r.sh) + '</td><td class="wrap">' + esc(r.act) + "</td></tr>"; }).join("") +
+      "</tbody></table></div>" : '<div class="empty">부족선 발생이 없습니다</div>') + "</section></div>";
+  if (memos.length) {
+    h += '<section class="panel"><div class="panel-top"><div><h3>특이사항</h3><span class="sub">자재 · 품질 · 설비 · 인원</span></div></div><div class="scroll"><table class="t"><tbody>' +
+      memos.map(function (e) { return '<tr><td class="l">' + md(e.d) + '</td><td class="l b">' + esc(e.line) + " · " + esc(e.shift) + '</td><td class="wrap">' + esc(e.memo) + "</td></tr>"; }).join("") + "</tbody></table></div></section>";
+  }
+  return h;
+}
+function quickOf(from, to) {
+  var t = today();
+  if (from === t && to === t) return "오늘";
+  var y = addDays(t, -1); if (from === y && to === y) return "어제";
+  var r = quickRange("이번 주"); if (from === r[0] && to === r[1]) return "이번 주";
+  r = quickRange("이번 달"); if (from === r[0] && to === r[1]) return "이번 달";
+  return "";
+}
+function quickRange(q) {
+  var t = today(), d = pd(t);
+  if (q === "오늘") return [t, t];
+  if (q === "어제") { var y = addDays(t, -1); return [y, y]; }
+  if (q === "이번 주") { var off = (d.getDay() + 6) % 7; return [addDays(t, -off), t]; }
+  return [t.slice(0, 8) + "01", t];
+}
+
+// 일보 입력
+function blankEntry(d, line, shift) {
+  return { d: d, line: line, shift: shift, per: { pl: [null, null, null, null, null], as: [null, null, null, null, null], ex: [null, null, null, null, null], hn: null, he: null },
+    parts: [blankPart()], subs: [blankSub()], stops: [blankStop()], memo: "" };
+}
+function blankPart() { return { p: "", lot: "", lq: null, wip: [null, null, null, null, null, null], plan: null, st: "", en: "", out: null, ci: null, pk: null, bad: null, note: "" }; }
+function blankSub() { return { sl: "", model: "", p: "", lot: "", lq: null, plan: null, n: null, x: null, bad: null, short: "", circ: "", sq: null, sh: "", act: "", note: "" }; }
+function blankStop() { return { st: "", en: "", prob: "", cause: "", act: "", who: "", dept: "", state: "", due: "" }; }
+function loadForm() {
+  if (!ui.inLine || lines().indexOf(ui.inLine) < 0) ui.inLine = lines()[0] || "";
+  var k = ekey(ui.inLine, ui.inShift), cur = dayEntries(ui.inDate)[k];
+  form = cur ? JSON.parse(JSON.stringify(cur)) : blankEntry(ui.inDate, ui.inLine, ui.inShift);
+  if (!form.parts || !form.parts.length) form.parts = [blankPart()];
+  if (!form.subs || !form.subs.length) form.subs = [blankSub()];
+  if (!form.stops || !form.stops.length) form.stops = [blankStop()];
+  var bp = blankEntry().per; form.per = form.per || bp; ["pl", "as", "ex"].forEach(function (k) { if (!Array.isArray(form.per[k])) form.per[k] = bp[k].slice(); });
+  form.parts.forEach(function (r) { if (!Array.isArray(r.wip)) r.wip = [null, null, null, null, null, null]; });
+  formKey = ui.inDate + "|" + k; dirty = false;
+}
+function inp(path, v, type, cls, extra) {
+  return '<input data-f="' + path + '" type="' + (type || "text") + '"' + (type === "number" ? ' inputmode="decimal" min="0" step="any"' : "") + (cls ? ' class="' + cls + '"' : "") + ' value="' + esc(v == null ? "" : v) + '"' + (extra || "") + ">";
+}
+function selOpt(path, v, opts) { return '<select data-f="' + path + '"><option value=""></option>' + opts.map(function (o) { return '<option' + (o === v ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; }
+function renderInput() {
+  if (!form || formKey !== ui.inDate + "|" + ekey(ui.inLine, ui.inShift)) loadForm();
+  var f = form, done = dayEntries(ui.inDate), doneLines = {};
+  Object.keys(done).forEach(function (k) { doneLines[done[k].line] = 1; });
+  var h = '<section class="panel"><div class="panel-top"><div><h3>일보 입력</h3><span class="sub">날짜 · 근무조 · 라인을 고르면 저장된 일보를 불러옵니다 · 회색 숫자는 자동 계산</span></div>' +
+    '<div class="tools"><label class="fld">일자<input type="date" id="in-date" value="' + ui.inDate + '"></label>' +
+    '<label class="fld">근무조<select id="in-shift">' + SHIFTS.map(function (s) { return "<option" + (s === ui.inShift ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></label>" +
+    '<label class="fld">라인<select id="in-line">' + lines().map(function (l) { return "<option" + (l === ui.inLine ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select></label></div></div>" +
+    '<div class="chips" aria-label="이 날짜에 입력된 라인">' + lines().map(function (l) {
+      return '<button type="button" class="chip' + (doneLines[l] ? " done" : "") + '" data-line="' + esc(l) + '"' + (l === ui.inLine ? ' aria-current="true"' : "") + ">" + esc(l) + (doneLines[l] ? " ✓" : "") + "</button>";
+    }).join("") + '</div><p class="hint">' + md(ui.inDate) + " 입력된 라인 " + Object.keys(doneLines).length + " / " + lines().length + " · 초록 ✓ = 입력됨</p></section>";
+  // 1. 인원
+  h += '<section class="panel"><h4 class="sec-h">1. 인원현황</h4><div class="scroll"><table class="f"><thead><tr><th></th>' + ROLES.map(function (r) { return "<th>" + r + "</th>"; }).join("") + "<th>합계</th></tr></thead><tbody>" +
+    [["pl", "편성인원"], ["as", "출근 (정상)"], ["ex", "잔업 인원"]].map(function (x) {
+      return '<tr><td class="l"><b>' + x[1] + "</b></td>" + ROLES.map(function (r, i) { return "<td>" + inp("per." + x[0] + "." + i, f.per[x[0]][i], "number") + "</td>"; }).join("") + '<td class="c" data-calc="per-' + x[0] + '"></td></tr>';
+    }).join("") + "</tbody></table></div>" +
+    '<div class="tools"><label class="fld">가동시간 정상(h)' + inp("per.hn", f.per.hn, "number") + '</label><label class="fld">가동시간 잔업(h)' + inp("per.he", f.per.he, "number") + '</label><span class="hint" data-calc="per-sum"></span></div></section>';
+  // 2. 품번별 생산
+  h += '<section class="panel"><div class="panel-top"><h4 class="sec-h">2. 품번별 생산현황 (조립)</h4><button class="btn" type="button" data-add="parts">+ 줄 추가</button></div><div class="scroll"><table class="f"><thead><tr>' +
+    '<th>품번</th><th>품명</th><th>LOT번호</th><th>로트수량</th>' + WIP.map(function (w) { return "<th>재공<br>" + w + "</th>"; }).join("") +
+    "<th>계획</th><th>시작</th><th>종료</th><th>생산수량</th><th>회로검사</th><th>포장</th><th>불량</th><th>비고</th><th></th></tr></thead><tbody>" +
+    f.parts.map(function (r, i) {
+      var b = "parts." + i + ".";
+      return "<tr><td>" + inp(b + "p", r.p, "text", "w-p", ' list="dl-parts" autocomplete="off"') + '</td><td class="c l" data-calc="pn-parts-' + i + '"></td><td>' + inp(b + "lot", r.lot, "text", "w-l") + "</td><td>" + inp(b + "lq", r.lq, "number") + "</td>" +
+        WIP.map(function (w, j) { return "<td>" + inp(b + "wip." + j, r.wip[j], "number") + "</td>"; }).join("") +
+        "<td>" + inp(b + "plan", r.plan, "number") + "</td><td>" + inp(b + "st", r.st, "time") + "</td><td>" + inp(b + "en", r.en, "time") + "</td><td>" + inp(b + "out", r.out, "number") + "</td><td>" + inp(b + "ci", r.ci, "number") + "</td><td>" + inp(b + "pk", r.pk, "number") + "</td><td>" + inp(b + "bad", r.bad, "number") + "</td><td>" + inp(b + "note", r.note, "text", "w-t") +
+        '</td><td><button class="del" type="button" data-del="parts" data-i="' + i + '" aria-label="이 줄 지우기">지우기</button></td></tr>';
+    }).join("") + '<tr><td class="l"><b>합계</b></td><td></td><td></td><td class="c" data-calc="sum-lq"></td>' + WIP.map(function (w, j) { return '<td class="c" data-calc="sum-wip-' + j + '"></td>'; }).join("") +
+    '<td class="c" data-calc="sum-plan"></td><td></td><td></td><td class="c" data-calc="sum-out"></td><td class="c" data-calc="sum-ci"></td><td class="c" data-calc="sum-pk"></td><td class="c" data-calc="sum-bad"></td><td></td><td></td></tr></tbody></table></div>' +
+    '<p class="hint">품번을 고르면 기준정보에서 품명과 표준 로트수량을 채웁니다 · LOT번호를 꼭 넣어야 LOT별 누적에 잡힙니다</p></section>';
+  // 3. 서브
+  h += '<section class="panel"><div class="panel-top"><h4 class="sec-h">3. 서브 생산실적 · 부족선</h4><button class="btn" type="button" data-add="subs">+ 줄 추가</button></div><div class="scroll"><table class="f"><thead><tr>' +
+    "<th>서브반</th><th>차종</th><th>품번</th><th>품명</th><th>LOT번호</th><th>로트수량</th><th>계획</th><th>정상</th><th>잔업</th><th>합계</th><th>불량</th><th>부족선</th><th>선번</th><th>부족수량</th><th>발견시각</th><th>조치내용 (SAP 오더 등)</th><th></th></tr></thead><tbody>" +
+    f.subs.map(function (r, i) {
+      var b = "subs." + i + ".";
+      return "<tr><td>" + inp(b + "sl", r.sl) + "</td><td>" + inp(b + "model", r.model) + "</td><td>" + inp(b + "p", r.p, "text", "w-p", ' list="dl-parts" autocomplete="off"') + '</td><td class="c l" data-calc="pn-subs-' + i + '"></td><td>' + inp(b + "lot", r.lot, "text", "w-l") + "</td><td>" + inp(b + "lq", r.lq, "number") +
+        "</td><td>" + inp(b + "plan", r.plan, "number") + "</td><td>" + inp(b + "n", r.n, "number") + "</td><td>" + inp(b + "x", r.x, "number") + '</td><td class="c" data-calc="subtot-' + i + '"></td><td>' + inp(b + "bad", r.bad, "number") +
+        "</td><td>" + selOpt(b + "short", r.short, ["유", "무"]) + "</td><td>" + inp(b + "circ", r.circ) + "</td><td>" + inp(b + "sq", r.sq, "number") + "</td><td>" + inp(b + "sh", r.sh, "time") + "</td><td>" + inp(b + "act", r.act, "text", "w-t") +
+        '</td><td><button class="del" type="button" data-del="subs" data-i="' + i + '" aria-label="이 줄 지우기">지우기</button></td></tr>';
+    }).join("") + "</tbody></table></div></section>";
+  // 4. 비가동
+  h += '<section class="panel"><div class="panel-top"><h4 class="sec-h">4. 비가동 · 생산 문제점</h4><button class="btn" type="button" data-add="stops">+ 줄 추가</button></div><div class="scroll"><table class="f"><thead><tr>' +
+    "<th>시작</th><th>종료</th><th>분</th><th>문제 내용</th><th>원인</th><th>조치 내용</th><th>담당자</th><th>귀책 부서</th><th>진행상태</th><th>완료예정</th><th></th></tr></thead><tbody>" +
+    f.stops.map(function (r, i) {
+      var b = "stops." + i + ".";
+      return "<tr><td>" + inp(b + "st", r.st, "time") + "</td><td>" + inp(b + "en", r.en, "time") + '</td><td class="c" data-calc="stopmin-' + i + '"></td><td>' + inp(b + "prob", r.prob, "text", "w-t") + "</td><td>" + inp(b + "cause", r.cause, "text", "w-t") + "</td><td>" + inp(b + "act", r.act, "text", "w-t") +
+        "</td><td>" + inp(b + "who", r.who) + "</td><td>" + inp(b + "dept", r.dept) + "</td><td>" + selOpt(b + "state", r.state, STOP_STATES) + "</td><td>" + inp(b + "due", r.due, "date") +
+        '</td><td><button class="del" type="button" data-del="stops" data-i="' + i + '" aria-label="이 줄 지우기">지우기</button></td></tr>';
+    }).join("") + "</tbody></table></div></section>";
+  // 5. 특이사항
+  h += '<section class="panel"><h4 class="sec-h">5. 특이사항</h4><textarea class="memo" data-f="memo" placeholder="자재 · 품질 · 설비 · 인원">' + esc(f.memo || "") + "</textarea></section>";
+  var saved = dayEntries(ui.inDate)[ekey(ui.inLine, ui.inShift)];
+  var isPending = pending[docId(ui.inDate)] && pending[docId(ui.inDate)][ekey(ui.inLine, ui.inShift)] !== undefined;
+  h += '<div class="savebar"><span class="sum" data-calc="bar"></span><span class="tools"><span id="dirty" class="dirty"' + (dirty ? "" : " hidden") + ">저장 안 됨</span>" +
+    '<span class="hint">' + (saved ? (isPending ? "이 브라우저에만 저장됨(서버에 아직 못 올림)" : "저장됨" + (saved.by ? " · " + esc(saved.by) : "") + (saved.t ? " · " + new Date(saved.t).toLocaleString("ko-KR") : "")) : "아직 저장 안 된 일보") + "</span>" +
+    (saved ? '<button class="btn danger" type="button" id="in-del">일보 지우기</button>' : "") + '<button class="btn primary" type="button" id="in-save">저장</button></span></div>';
+  return h;
+}
+function setPath(obj, path, v) {
+  var ps = path.split("."), o = obj;
+  for (var i = 0; i < ps.length - 1; i++) o = o[ps[i]];
+  o[ps[ps.length - 1]] = v;
+}
+function readInput(el) {
+  var t = el.type, v = el.value;
+  return t === "number" ? num(v) : v;
+}
+function calcForm() {
+  if (!form) return;
+  var f = form, s = stats(f), set = function (k, v) { document.querySelectorAll('[data-calc="' + k + '"]').forEach(function (e) { e.textContent = v; }); };
+  ["pl", "as", "ex"].forEach(function (k) { set("per-" + k, fmt(S(f.per[k]))); });
+  set("per-sum", s.pl ? "결근 " + fmt(s.absent) + "명 · 출근율 " + pct(s.as / s.pl) : "");
+  f.parts.forEach(function (r, i) { var inf = partInfo(r.p); set("pn-parts-" + i, inf ? inf.n || "" : r.p ? "미등록" : ""); });
+  f.subs.forEach(function (r, i) { var inf = partInfo(r.p); set("pn-subs-" + i, inf ? inf.n || "" : r.p ? "미등록" : ""); set("subtot-" + i, fmt(S([r.n, r.x]))); });
+  f.stops.forEach(function (r, i) { var m = mins(r.st, r.en); set("stopmin-" + i, m == null ? "" : fmt(m)); });
+  set("sum-lq", fmt(S(f.parts.map(function (r) { return r.lq; }))));
+  WIP.forEach(function (w, j) { set("sum-wip-" + j, fmt(S(f.parts.map(function (r) { return r.wip[j]; })))); });
+  ["plan", "out", "ci", "pk", "bad"].forEach(function (k) { set("sum-" + k, fmt(S(f.parts.map(function (r) { return r[k]; })))); });
+  var bar = document.querySelector('[data-calc="bar"]');
+  if (bar) bar.innerHTML = esc(ui.inLine) + " · " + esc(ui.inShift) + " · " + md(ui.inDate) + " — 계획 <b>" + fmt(s.plan) + "</b> · 생산 <b>" + fmt(s.out) + "</b> · 달성률 <b>" + pct(s.plan ? s.out / s.plan : null) + "</b> · 비가동 <b>" + fmt(s.stop) + "</b>분";
+  var d = document.getElementById("dirty"); if (d) d.hidden = !dirty;
+}
+function cleanEntry(f) {
+  var e = JSON.parse(JSON.stringify(f));
+  function has(o, skip) { return Object.keys(o).some(function (k) { if (skip && skip.indexOf(k) >= 0) return false; var v = o[k]; return Array.isArray(v) ? v.some(function (x) { return x != null && x !== ""; }) : v != null && v !== ""; }); }
+  e.parts = e.parts.filter(function (r) { return has(r); });
+  e.subs = e.subs.filter(function (r) { return has(r); });
+  e.stops = e.stops.filter(function (r) { return has(r); });
+  e.d = ui.inDate; e.line = ui.inLine; e.shift = ui.inShift; e.t = Date.now(); e.by = net.user ? net.user.email : "";
+  return e;
+}
+function confirmLeave() { return !dirty || window.confirm("저장하지 않은 입력이 있습니다. 버리고 넘어갈까요?"); }
+
+// 기준정보
+function renderMaster() {
+  var h = '<section class="panel"><div class="panel-top"><div><h3>라인 목록</h3><span class="sub">한 줄에 라인 하나 · 품목은 라인 이름에서 숫자를 뺀 것(FRONT 1 → FRONT) · ' + lines().length + "개</span></div>" +
+    '<button class="btn primary" type="button" id="ms-lines-save">라인 목록 저장</button></div><textarea class="lines-in" id="ms-lines">' + esc(lines().join("\n")) + "</textarea></section>";
+  h += '<section class="panel"><div class="panel-top"><div><h3>품번 목록</h3><span class="sub">입력할 때 품번 → 품명 · 표준 로트수량 자동 채움 · ' + (master.parts || []).length + "개 · 여기 없는 품번은 원본 대시보드 기준정보(같은 브라우저에 있을 때)에서 품목을 찾음</span></div>" +
+    '<div class="tools"><button class="btn" type="button" id="ms-add">+ 품번 추가</button><button class="btn primary" type="button" id="ms-parts-save">품번 목록 저장</button></div></div>' +
+    '<div class="scroll"><table class="f" id="ms-parts"><thead><tr><th>품번</th><th>품명(품목)</th><th>주 생산라인</th><th>표준 로트수량</th><th></th></tr></thead><tbody>' +
+    (master.parts || []).map(function (r, i) {
+      return '<tr><td><input class="w-p" data-m="0" value="' + esc(r[0]) + '"></td><td><input data-m="1" value="' + esc(r[1] || "") + '"></td><td><input data-m="2" value="' + esc(r[2] || "") + '"></td><td><input type="number" min="0" data-m="3" value="' + esc(r[3] == null ? "" : r[3]) + '"></td><td><button class="del" type="button" data-mdel="' + i + '">지우기</button></td></tr>';
+    }).join("") + "</tbody></table></div></section>";
+  var has1202 = Object.keys(dayEntries("2026-12-02")).length > 0;
+  h += '<section class="panel"><div class="panel-top"><div><h3>엑셀 생산일보 가져오기</h3><span class="sub">2026-12-02 생산일보 엑셀의 품번별 생산 · 서브 실적(FRONT 1~3, ROOF 1~2)을 주간 일보로 옮깁니다. 인원 · 비가동은 엑셀에 비어 있어 옮기지 않습니다.</span></div>' +
+    '<button class="btn" type="button" id="imp-1202"' + (has1202 ? " disabled" : "") + ">" + (has1202 ? "이미 12/2 일보가 있음" : "12/2 일보 가져오기") + "</button></div></section>";
+  return h;
+}
+function readMasterParts() {
+  var out = [];
+  document.querySelectorAll("#ms-parts tbody tr").forEach(function (tr) {
+    var c = tr.querySelectorAll("[data-m]"), p = c[0].value.trim();
+    if (p) out.push([p, c[1].value.trim(), c[2].value.trim(), num(c[3].value)]);
+  });
+  return out;
+}
+
+// ── 저장 ──
+function saveEntry(d, k, entry) {
+  var id = docId(d);
+  (pending[id] || (pending[id] = {}))[k] = entry;
+  setJSON(K_PENDING, pending);
+  flush();
+}
+function saveMaster(m) {
+  master = m; setJSON(K_MASTER_CACHE, master); buildParts();
+  if (net.live) net.col.doc("pd-master").set({ v: JSON.stringify(master), t: Date.now(), by: net.user.email }).catch(function (e) { say("기준정보를 서버에 올리지 못했습니다 · 이 브라우저에는 저장됨", true); });
+}
+function flush() {
+  if (!net.live) return;
+  Object.keys(pending).forEach(function (id) {
+    Object.keys(pending[id]).forEach(function (k) {
+      var v = pending[id][k], ref = net.col.doc(id), FP = firebase.firestore.FieldPath, p;
+      if (v === null) p = ref.update(new FP("lines", k), firebase.firestore.FieldValue.delete());
+      else { var data = { lines: {} }; data.lines[k] = JSON.stringify(v); p = ref.set(data, { mergeFields: [new FP("lines", k)] }); }
+      p.then(function () {
+        if (pending[id] && pending[id][k] === v) { delete pending[id][k]; if (!Object.keys(pending[id]).length) delete pending[id]; setJSON(K_PENDING, pending); }
+      }).catch(function (e) {
+        if (v === null && e && e.code === "not-found") { delete pending[id][k]; setJSON(K_PENDING, pending); return; }
+        say(e && e.code === "permission-denied" ? "공유 권한이 없는 계정이라 서버에 올리지 못했습니다 · 이 브라우저에는 저장됨" : "서버에 올리지 못했습니다 · 이 브라우저에는 저장됨", true);
+      });
+    });
+  });
+}
+
+// ── 이벤트 ──
+document.querySelector("nav.tabs").addEventListener("click", function (e) {
+  var b = e.target.closest(".tab"); if (!b) return;
+  if (ui.view === "input" && b.dataset.view !== "input" && !confirmLeave()) return;
+  if (b.dataset.view !== "input") { form = null; dirty = false; }
+  ui.view = b.dataset.view; saveUi(); say(""); render(); window.dispatchEvent(new Event("pd-range"));
+});
+var view = document.getElementById("view");
+view.addEventListener("click", function (e) {
+  var t = e.target, b;
+  if ((b = t.closest("[data-q]"))) { var r = quickRange(b.dataset.q); ui.from = r[0]; ui.to = r[1]; saveUi(); render(); window.dispatchEvent(new Event("pd-range")); return; }
+  if ((b = t.closest("[data-line]"))) { if (!confirmLeave()) return; ui.inLine = b.dataset.line; form = null; saveUi(); render(); return; }
+  if ((b = t.closest("[data-add]"))) { var sec = b.dataset.add; form[sec].push(sec === "parts" ? blankPart() : sec === "subs" ? blankSub() : blankStop()); dirty = true; render(); return; }
+  if ((b = t.closest("[data-del]"))) { form[b.dataset.del].splice(+b.dataset.i, 1); if (!form[b.dataset.del].length) form[b.dataset.del].push(b.dataset.del === "parts" ? blankPart() : b.dataset.del === "subs" ? blankSub() : blankStop()); dirty = true; render(); return; }
+  if (t.id === "in-save") {
+    var entry = cleanEntry(form), k = ekey(ui.inLine, ui.inShift);
+    saveEntry(ui.inDate, k, entry); form = null; dirty = false;
+    say(ui.inLine + " · " + ui.inShift + " · " + md(ui.inDate) + " 일보를 저장했습니다" + (net.live ? "" : " (이 브라우저에만 · 로그인하면 서버에 올립니다)"));
+    render(); return;
+  }
+  if (t.id === "in-del") {
+    if (!window.confirm(ui.inLine + " · " + ui.inShift + " · " + md(ui.inDate) + " 일보를 지울까요? 되돌릴 수 없습니다.")) return;
+    saveEntry(ui.inDate, ekey(ui.inLine, ui.inShift), null); form = null; dirty = false; say("일보를 지웠습니다"); render(); return;
+  }
+  if (t.id === "ms-lines-save") {
+    var ls = document.getElementById("ms-lines").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+    ls = ls.filter(function (l, i) { return ls.indexOf(l) === i; });
+    if (!ls.length) { say("라인이 하나도 없습니다", true); return; }
+    saveMaster(Object.assign({}, master, { lines: ls })); say("라인 목록을 저장했습니다 (" + ls.length + "개)"); render(); return;
+  }
+  if (t.id === "ms-add") { var m = Object.assign({}, master, { parts: readMasterParts().concat([["", "", "", null]]) }); master = m; render(); var ins = document.querySelectorAll('#ms-parts [data-m="0"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+  if ((b = t.closest("[data-mdel]"))) { var ps = readMasterParts(); ps.splice(+b.dataset.mdel, 1); master = Object.assign({}, master, { parts: ps }); render(); say("지웠습니다 · [품번 목록 저장]을 눌러야 반영됩니다"); return; }
+  if (t.id === "ms-parts-save") { var pp = readMasterParts(); saveMaster(Object.assign({}, master, { parts: pp })); say("품번 목록을 저장했습니다 (" + pp.length + "개)"); render(); return; }
+  if (t.id === "imp-1202") {
+    var n = 0;
+    Object.keys(IMPORT_1202).forEach(function (sheet) {
+      var line = lines().filter(function (l) { return l.replace(/[\s\/-]/g, "") === sheet.replace(/[\s\/-]/g, ""); })[0] || sheet;
+      var x = IMPORT_1202[sheet], e = blankEntry("2026-12-02", line, "주간");
+      e.parts = x.parts; e.subs = x.subs; e.stops = []; e.t = Date.now(); e.by = net.user ? net.user.email : ""; e.memo = "";
+      var id = docId("2026-12-02"); (pending[id] || (pending[id] = {}))[ekey(line, "주간")] = e; n++;
+    });
+    setJSON(K_PENDING, pending); flush(); say("12/2 일보 " + n + "건을 가져왔습니다 · 대시보드에서 12/2를 고르면 보입니다"); render(); return;
+  }
+});
+view.addEventListener("input", function (e) {
+  var t = e.target;
+  if (t.id === "lot-q") { ui.lotQ = t.value; var pos = t.selectionStart; render(); var q = document.getElementById("lot-q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} return; }
+  if (t.dataset.f && form) {
+    setPath(form, t.dataset.f, readInput(t)); dirty = true;
+    var m = t.dataset.f.match(/^(parts|subs)\.(\d+)\.p$/);
+    if (m) { var inf = partInfo(t.value), row = form[m[1]][+m[2]]; if (inf && inf.lq != null && row.lq == null) { row.lq = inf.lq; var lq = view.querySelector('[data-f="' + m[1] + "." + m[2] + '.lq"]'); if (lq) lq.value = inf.lq; } }
+    calcForm();
+  }
+});
+view.addEventListener("change", function (e) {
+  var t = e.target;
+  if (t.id === "d-from" || t.id === "d-to") {
+    if (!t.value) return;
+    if (t.id === "d-from") ui.from = t.value; else ui.to = t.value;
+    if (ui.from > ui.to) { if (t.id === "d-from") ui.to = ui.from; else ui.from = ui.to; }
+    saveUi(); render(); window.dispatchEvent(new Event("pd-range")); return;
+  }
+  if (t.id === "in-date" || t.id === "in-shift" || t.id === "in-line") {
+    if (!confirmLeave()) { render(); return; }
+    if (t.id === "in-date") { if (!t.value) return; ui.inDate = t.value; } else if (t.id === "in-shift") ui.inShift = t.value; else ui.inLine = t.value;
+    form = null; saveUi(); render(); window.dispatchEvent(new Event("pd-range")); return;
+  }
+  if (t.dataset.f && form && t.tagName === "SELECT") { setPath(form, t.dataset.f, t.value); dirty = true; calcForm(); }
+});
+window.addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// 서버에서 일보가 바뀌면 다시 그림(입력 중인 칸은 건드리지 않음)
+function onRemote() {
+  if (ui.view === "input" && dirty) { var d = document.getElementById("dirty"); if (d) d.textContent = "저장 안 됨 · 서버에 새 내용이 있음(저장하면 내 입력으로 덮어씀)"; return; }
+  if (ui.view === "input") form = null;
+  var a = document.activeElement, id = a && a.id;
+  render();
+  if (id) { var n = document.getElementById(id); if (n) n.focus(); }
+}
+
+document.getElementById("stamp").textContent = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
+ui.inDate = today();
+buildParts();
+render();
+
+// ── 공유 서버 (Firebase · 원본 대시보드와 같은 프로젝트) ──
+// 지금 보는 기간 + 입력 날짜에 해당하는 일보 문서만 받아 읽기 횟수를 줄입니다.
+(function () {
+  var stateEl = document.getElementById("sync-state"), btn = document.getElementById("sync-btn");
+  function state(t, s) { stateEl.textContent = t; stateEl.dataset.s = s || ""; }
+  if (!window.firebase || !firebase.auth || !firebase.firestore) { state("공유 서버에 연결하지 못함 · 내 브라우저에만 저장", "err"); btn.hidden = true; return; }
+  firebase.initializeApp({
+    apiKey: "AIzaSyAzqVOB4qFyN4J2wBaFFt1wvLSPb-ahCbM",
+    authDomain: "pml-dashboard-ff82d.firebaseapp.com",
+    projectId: "pml-dashboard-ff82d",
+    storageBucket: "pml-dashboard-ff82d.firebasestorage.app",
+    messagingSenderId: "211055062030",
+    appId: "1:211055062030:web:40edbca4b80f27fbaea05f"
+  });
+  var auth = firebase.auth(), col = firebase.firestore().collection("pml");
+  net.col = col;
+  var unsubRange = null, unsubMaster = null, curRange = "";
+  function okText() { return "팀과 공유 중 · " + net.user.email; }
+  function fail(e) { net.live = false; state(e && e.code === "permission-denied" ? "공유 권한이 없는 계정: " + net.user.email + " · 내 브라우저에만 저장" : "공유 서버 연결 오류 · 내 브라우저에만 저장", "err"); }
+  function wanted() {
+    var a = ui.from, b = ui.to, d = ui.inDate;
+    if (d < a) a = d; if (d > b) b = d;
+    return [a, b];
+  }
+  function listen() {
+    if (!net.user) return;
+    var r = wanted(), key = r.join("~");
+    if (key === curRange && unsubRange) return;
+    if (unsubRange) unsubRange();
+    curRange = key;
+    var FP = firebase.firestore.FieldPath.documentId();
+    unsubRange = col.where(FP, ">=", docId(r[0])).where(FP, "<=", docId(r[1])).onSnapshot(function (snap) {
+      net.live = true; state(okText(), "ok");
+      var changed = false;
+      snap.docChanges().forEach(function (ch) {
+        var id = ch.doc.id; changed = true;
+        if (ch.type === "removed") { delete docs[id]; return; }
+        var ls = (ch.doc.data() || {}).lines || {}, out = {};
+        Object.keys(ls).forEach(function (k) { try { out[k] = typeof ls[k] === "string" ? JSON.parse(ls[k]) : ls[k]; } catch (e) {} });
+        docs[id] = out;
+      });
+      flush();
+      if (changed) onRemote();
+    }, fail);
+  }
+  window.addEventListener("pd-range", listen);
+  auth.onAuthStateChanged(function (u) {
+    if (unsubRange) { unsubRange(); unsubRange = null; } if (unsubMaster) { unsubMaster(); unsubMaster = null; }
+    curRange = ""; net.user = u; net.live = false; docs = {};
+    if (!u) { btn.textContent = "로그인"; btn.title = ""; state("내 브라우저에만 저장 중"); onRemote(); return; }
+    btn.textContent = "로그아웃"; btn.title = u.email;
+    state("연결 중…");
+    unsubMaster = col.doc("pd-master").onSnapshot(function (d) {
+      var x = d.exists ? d.data() : null;
+      if (x && typeof x.v === "string") { try { var m = JSON.parse(x.v); if (m && m.lines) { master = m; setJSON(K_MASTER_CACHE, master); buildParts(); if (ui.view !== "input" || !dirty) onRemote(); } } catch (e) {} }
+      else if (!d.metadata.hasPendingWrites) col.doc("pd-master").set({ v: JSON.stringify(master), t: Date.now(), by: u.email }).catch(function () {});   // 서버에 아직 없으면 내 것을 올림
+    }, fail);
+    listen();
+  });
+  btn.addEventListener("click", function () {
+    if (net.user) { if (!confirmLeave()) return; auth.signOut(); return; }
+    auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function (e) {
+      if (e && (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request")) return;
+      state("로그인하지 못함" + (e && e.code ? " (" + e.code + ")" : ""), "err");
+    });
+  });
+})();
+</script>
+<script>
+// 자동 업데이트: 열어 둔 화면도 GitHub에 새 버전이 올라오면 저절로 새로고침합니다.
+// 1분마다(그리고 탭으로 돌아올 때) 이 페이지 파일을 다시 받아 처음 받은 것과 비교합니다. 데이터는 브라우저 · 공유 서버에 저장돼 있어 새로고침해도 그대로입니다.
+// 입력 칸을 쓰는 중이면 끝날 때까지 기다렸다가 새로고침합니다. 저장하지 않은 일보가 있으면 새로고침하지 않고 기다립니다.
+(function () {
+  if (!/^https?:/.test(location.protocol) || !window.fetch) return;
+  var base = null, pending = false, EVERY = 60000;
+  function hash(t) { var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; }
+  function busy() { var a = document.activeElement; return (window.dirty === true) || (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT") && a.type !== "checkbox" && a.type !== "file"); }
+  function tryReload() {
+    if (busy()) { setTimeout(tryReload, 3000); return; }
+    var n = document.getElementById("upd-note");
+    if (n) n.hidden = false;
+    setTimeout(function () { location.reload(); }, 1200);
+  }
+  function check() {
+    if (pending || document.hidden) return;
+    fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) {
+      if (!t) return;
+      var h = hash(t);
+      if (base === null) { base = h; return; }
+      if (h !== base) { pending = true; tryReload(); }
+    }).catch(function () {});
+  }
+  check();
+  setInterval(check, EVERY);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+})();
+</script>
+</body>
+</html>
